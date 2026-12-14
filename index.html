@@ -290,7 +290,7 @@ function draftRows(d){
     if(blk.kind==="superset"){
       blk.rounds.forEach((rd,ri)=>{if(!rd.done)return;blk.slots.forEach((sl,si)=>{const v=rd.vals[si];rows.push(mkRow(d,blk,sl.ex,ri+1,v.w,v.r,v.s));});});
     }else{
-      const n=blk.result.n;if(!n)return;
+      const n=blk.result.n;if(!n)continue;
       blk.slots.forEach(sl=>{
         let cnt=n;
         if(blk.kind==="emom")cnt=sl.parity==="odd"?Math.ceil(n/2):Math.floor(n/2);
@@ -322,6 +322,18 @@ function exportLib(){
   exportFile("hantelbank_uebungen.csv",toCSV(rows,["uebung_id","uebung","muskelgruppe","bewegungsmuster","geraet","typ","pro_seite"]),"text/csv");
 }
 function exportJSON(){exportFile("hantelbank_backup_"+isoDate()+".json",JSON.stringify({v:1,sessions:S.sessions,swaps:S.swaps},null,1),"application/json");}
+// Sicherung nach jeder Einheit: CSV (für Shiny) + Backup (JSON) in einem Teilen-Menü, dort "In Dateien sichern" > iCloud Drive wählen.
+// Feste Dateinamen: iCloud fragt beim nächsten Mal "Ersetzen", so liegt immer der neueste Stand da.
+async function saveICloud(){
+  const files=[new File([toCSV(allRows(),COLS)],"hantelbank_saetze.csv",{type:"text/csv"}),
+    new File([JSON.stringify({v:1,sessions:S.sessions,swaps:S.swaps},null,1)],"hantelbank_backup.json",{type:"application/json"})];
+  try{
+    if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files,title:"Hantelbank Sicherung"});return;}
+  }catch(e){if(e&&e.name==="AbortError")return;}
+  for(const f of files){const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();
+    await new Promise(r=>setTimeout(r,400));URL.revokeObjectURL(a.href);a.remove();}
+  toast("Beide Dateien heruntergeladen");
+}
 
 /* ================= Timer & Ton ================= */
 let AC=null;
@@ -551,7 +563,8 @@ function statView(){
 function moreView(){
   let h=`<h1>Mehr</h1>
   <div class="card"><h3>Daten</h3><div class="muted" style="margin-bottom:8px">Alles bleibt auf diesem Gerät. Für die Shiny-App auf dem Mac exportierst du die Sätze als CSV (z. B. in deinen Dropbox-Ordner).</div>
-  <button class="big pri" data-act="exSets">Sätze als CSV exportieren</button>
+  <button class="big pri" data-act="icloud">In iCloud sichern (CSV + Backup)</button>
+  <button class="big" style="margin-top:8px" data-act="exSets">Sätze als CSV exportieren</button>
   <button class="big" style="margin-top:8px" data-act="exLib">Übungsliste als CSV exportieren</button>
   <button class="big" style="margin-top:8px" data-act="exJson">Backup (JSON) speichern</button>
   <button class="big" style="margin-top:8px" data-act="imp">Backup einlesen</button><input type="file" id="impf" accept=".json,application/json" style="display:none">
@@ -620,7 +633,10 @@ function finishDraft(){
   VIEW="train";render();
   openSheet(`<h3>Einheit gespeichert</h3><div class="kpis" style="margin:10px 0"><div class="kpi"><b>${rows[0].dauer_min}</b><span>Minuten</span></div><div class="kpi"><b>${rows.length}</b><span>Zeilen</span></div><div class="kpi"><b>${fmt(vol,0)}</b><span>kg Volumen</span></div></div>
   ${prs.length?`<div class="card hl"><b>Neue Bestleistung (gesch. 1RM)</b><div class="muted">${prs.map(esc).join(", ")}</div></div>`:""}
-  <button class="big pri" data-act="close">Fertig</button>`);
+  <div class="muted" style="margin:6px 0 10px">Sicherung: Im Teilen-Menü „In Dateien sichern“ und iCloud Drive wählen. Vorhandene Dateien ersetzen.</div>
+  <button class="big pri" data-act="icloud">In iCloud sichern (CSV + Backup)</button>
+  <button class="big" style="margin-top:8px" data-act="close">Fertig</button>`);
+  saveICloud();
 }
 document.addEventListener("click",ev=>{
   const t=ev.target.closest("[data-act]");if(!t)return;
@@ -658,6 +674,7 @@ document.addEventListener("click",ev=>{
     case"histopen":HISTOPEN=HISTOPEN===t.dataset.id?null:t.dataset.id;render();break;
     case"histdel":if(confirm("Diese Einheit löschen?")){S.sessions=S.sessions.filter(s=>s.id!==t.dataset.id);save();render();}break;
     case"metric":STAT.metric=t.dataset.m;render();break;
+    case"icloud":saveICloud();break;
     case"exSets":exportSets();break;
     case"exLib":exportLib();break;
     case"exJson":exportJSON();break;
